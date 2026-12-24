@@ -25,9 +25,7 @@ Manifest.toml
 
 Results/Log/
 Log/
-LogOpt/
 Results/
-ResultsOpt/
 *.ipynb_checkpoints
 Log*
 Results*

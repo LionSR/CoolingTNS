@@ -79,7 +79,7 @@ export canonical_method_token
 export canonical_backend_name, canonical_sim_method_name, canonical_evolution_method_name
 export canonical_initial_state_name
 export get_backend, get_sim_method, get_evolution_method, mean_last_window, relative_energy
-export create_sim_params_from_args, normalize_optimization_args!
+export create_sim_params_from_args
 export parse_coupling, coupling_operator_terms, get_bath_operator
 export bath_ground_state_amplitudes, get_bath_ground_state
 export interleaved_total_sites

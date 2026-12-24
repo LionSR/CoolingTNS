@@ -4,7 +4,7 @@
 Helpers for multi-frequency cooling protocols: choosing bath detunings Δ and
 computing low-lying excitation gaps of interacting spin models.
 
-See `docs/multi_frequency_cooling_plan.md` for the design motivation.
+See `docs/multi_frequency_cooling.md` for the design motivation.
 """
 
 using ITensors

@@ -268,39 +268,4 @@ entry. Otherwise return `x` unchanged.
 """
 _maybe_scalar(x) = (x isa AbstractArray && length(x) == 1) ? only(x) : x
 
-"""
-    safe_read_keys(filename, keys...) -> Tuple
-
-Read selected datasets from an HDF5 results file.
-"""
-function safe_read_keys(filename::AbstractString, dsets::AbstractString...)
-    if !isfile(filename)
-        @warn "File not found: $filename"
-        return ntuple(_ -> nothing, length(dsets))
-    end
-
-    try
-        h5open(filename, "r") do file
-            available = keys(file)
-            return ntuple(i -> (dsets[i] in available ? read(file, dsets[i]) : nothing), length(dsets))
-        end
-    catch e
-        msg = if isa(e, HDF5.HDF5Error)
-            "HDF5 error: $(e.msg)"
-        else
-            "Error: $e"
-        end
-        @warn "Failed to read $filename: $msg"
-        return ntuple(_ -> nothing, length(dsets))
-    end
-end
-
-"""
-    safe_read_data(filename)
-
-Backward-compatible helper returning `(e₀, E_list, GS_overlap_list, Edensity_final)`.
-"""
-safe_read_data(filename::AbstractString) =
-    safe_read_keys(filename, "e₀", RESULT_ENERGY, RESULT_GROUND_STATE_OVERLAP, "Edensity_final")
-
 end

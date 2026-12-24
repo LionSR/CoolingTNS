@@ -9,8 +9,7 @@ project follows.
 
 Core operating rules:
 - When asked to review, focus on physics correctness, dispatch-architecture
-  integrity, type stability, and tests — the same criteria as
-  `.github/prompts/claude-code-review-prompt.md`.
+  integrity, type stability, and tests.
 - This codebase is pure Julia multiple dispatch over
   Backend × SimulationMethod × EvolutionMethod × HamiltonianModel. Never introduce
   if/else or string-based method selection, and never create duplicate per-backend

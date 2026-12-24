@@ -99,109 +99,6 @@ using HDF5
             "--sim_method", " Monte_Carlo ",
             "--init-state", "identity",
         ])
-
-        legacy_mps = Dict{String, Any}("method" => " mps ")
-        CoolingTNS.normalize_optimization_args!(legacy_mps)
-        @test legacy_mps["backend"] == "TN"
-        @test legacy_mps["sim_method"] == "monte_carlo"
-        @test legacy_mps["evolution_method"] == "continuous"
-
-        legacy_mpo = Dict{String, Any}("method" => "mpo")
-        CoolingTNS.normalize_optimization_args!(legacy_mpo)
-        @test legacy_mpo["backend"] == "TN"
-        @test legacy_mpo["sim_method"] == "density_matrix"
-        @test legacy_mpo["evolution_method"] == "trotter"
-
-        legacy_backend = Dict{String, Any}(
-            "method" => " ed ",
-            "sim_method" => " Density_Matrix ",
-            "evolution_method" => " TROTTER ",
-        )
-        CoolingTNS.normalize_optimization_args!(legacy_backend)
-        @test legacy_backend["backend"] == "ED"
-        @test legacy_backend["sim_method"] == "density_matrix"
-        @test legacy_backend["evolution_method"] == "trotter"
-
-        @test_throws ErrorException CoolingTNS.normalize_optimization_args!(
-            Dict{String, Any}("method" => "bad")
-        )
-
-        explicit = Dict{String, Any}(
-            "backend" => "ED",
-            "sim_method" => "density_matrix",
-            "evolution_method" => "continuous",
-        )
-        CoolingTNS.normalize_optimization_args!(explicit)
-        @test explicit["backend"] == "ED"
-        @test explicit["sim_method"] == "density_matrix"
-        @test explicit["evolution_method"] == "continuous"
-
-        padded_explicit = Dict{String, Any}(
-            "backend" => " tn ",
-            "sim_method" => " Monte_Carlo ",
-            "evolution_method" => " Continuous ",
-            "init_state" => " Theta ",
-        )
-        CoolingTNS.normalize_optimization_args!(padded_explicit)
-        @test padded_explicit["backend"] == "TN"
-        @test padded_explicit["sim_method"] == "monte_carlo"
-        @test padded_explicit["evolution_method"] == "continuous"
-        @test padded_explicit["init_state"] == "theta"
-
-        legacy_filename = CoolingTNS.create_filename(
-            CoolingTNS.hamiltonian_name(ham_params),
-            N,
-            Dict("coupling" => "XX", "g" => 0.1, "steps" => 5, "te" => 1.0),
-            Dict(
-                "method" => " ed ",
-                "sim_method" => " Density_Matrix ",
-                "evolution_method" => " TROTTER ",
-                "Dmax" => 40,
-                "cutoff" => 1e-7,
-                "tau" => 0.2,
-                "peInt" => 0,
-                "n_trajectories" => 1,
-            ),
-        )
-        @test occursin("SimEDDMtau0.2", legacy_filename)
-        legacy_mpo_filename = CoolingTNS.create_filename(
-            CoolingTNS.hamiltonian_name(ham_params),
-            N,
-            Dict("coupling" => "XX", "g" => 0.1, "steps" => 5, "te" => 1.0),
-            Dict(
-                "method" => "MPO",
-                "sim_method" => "density_matrix",
-                "evolution_method" => "trotter",
-                "Dmax" => 40,
-                "cutoff" => 1e-7,
-                "tau" => 0.2,
-                "peInt" => 0,
-                "n_trajectories" => 1,
-            ),
-        )
-        @test occursin("SimTNDMDmax40tau0.2", legacy_mpo_filename)
-        legacy_mps_filename = CoolingTNS.create_filename(
-            CoolingTNS.hamiltonian_name(ham_params),
-            N,
-            Dict("coupling" => "XX", "g" => 0.1, "steps" => 5, "te" => 1.0),
-            Dict(
-                "method" => " MPS ",
-                "sim_method" => "monte_carlo",
-                "evolution_method" => "continuous",
-                "Dmax" => 40,
-                "cutoff" => 1e-7,
-                "tau" => 0.2,
-                "peInt" => 0,
-                "n_trajectories" => 1,
-            ),
-        )
-        @test occursin("SimTNMCDmax40", legacy_mps_filename)
-        @test_throws ErrorException CoolingTNS.create_filename(
-            CoolingTNS.hamiltonian_name(ham_params),
-            N,
-            Dict("coupling" => "XX", "g" => 0.1, "steps" => 5, "te" => 1.0),
-            Dict("method" => "bad"),
-        )
     end
 
     @testset "HDF5 Result Metadata Namespace" begin
@@ -222,11 +119,10 @@ using HDF5
                     result,
                     -1.0,
                     "IsingN2bcopenJ1.0h1.0",
-                    parsed_args;
-                    is_optimization=true,
+                    parsed_args,
                 )
 
-                h5open(joinpath("ResultsOpt", "collision_test.h5"), "r") do file
+                h5open(joinpath("Results", "collision_test.h5"), "r") do file
                     @test read(file, "E_list") == [1.0, 0.5]
                     @test read(file, "search_method") == "result-owned"
                     @test read(file, "N") == 2

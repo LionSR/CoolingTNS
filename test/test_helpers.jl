@@ -55,30 +55,6 @@ function quiet(f)
     end
 end
 
-"""Assert that a required phrase occurs in flattened text."""
-function require_phrase(text::AbstractString, phrase::AbstractString)
-    @test occursin(phrase, text)
-end
-
-"""Assert that every required phrase occurs in flattened text."""
-function require_phrases(text::AbstractString, phrases)
-    for phrase in phrases
-        require_phrase(text, phrase)
-    end
-end
-
-"""Assert that a stale or forbidden phrase does not occur in flattened text."""
-function forbid_phrase(text::AbstractString, phrase::AbstractString)
-    @test !occursin(phrase, text)
-end
-
-"""Assert that no stale or forbidden phrase occurs in flattened text."""
-function forbid_phrases(text::AbstractString, phrases)
-    for phrase in phrases
-        forbid_phrase(text, phrase)
-    end
-end
-
 """Convert an ITensor MPO to a dense matrix in the ED bit ordering.
 
 The test convention matches `appendzeros_MPO`: primed site indices are matrix
