@@ -337,7 +337,7 @@ cycled through a list of values during the cooling loop.
 
 `te` is interpreted as the *mean* evolution time per step. If
 `randomize_times=true`, each step uses an independently drawn time
-`t_m ~ Uniform(0, 2te)` (see docs/multi_frequency_cooling_plan.md).
+`t_m ~ Uniform(0, 2te)` (see docs/multi_frequency_cooling.md).
 
 The standard single-frequency simulation uses `BasicCouplingParameters`.
 """

@@ -19,9 +19,6 @@ end
 function parse_commandline(args=ARGS)
     s = ArgParseSettings()
     @add_arg_table! s begin
-        "--search_method"
-        help = "method for hyperparameter search (valid choices: Random)"
-        default = "Random"
         "--window_size"
         help = "window size for moving average"
         default = 50
@@ -81,10 +78,6 @@ function parse_commandline(args=ARGS)
         help = "truncation error cutoff"
         arg_type = Float64
         default = 1E-6
-        "--num_trials"
-        help = "number of trials for the search"
-        default = 10
-        arg_type = Int
         "--Dmax"
         help = "maximum bond dimension"
         arg_type = Int

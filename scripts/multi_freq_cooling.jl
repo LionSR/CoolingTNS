@@ -1,144 +1,146 @@
-# Multi-frequency cooling comparison script
+# Multi-frequency cooling of the open transverse-field Ising chain
+# H_S = J Σ Z_i Z_{i+1} + h Σ X_i, in the notation of arXiv:2503.24330.
+# Protocol and parameter choice: docs/multi_frequency_cooling.md
 #
-# This script runs single-frequency (Δ = gap) cooling and compares it to a
-# multi-frequency protocol that cycles Δ through a list of values.
-#
-# See docs/multi_frequency_cooling_plan.md for the motivation.
+#   julia --project=. scripts/multi_freq_cooling.jl --N 4 --g 0.1 --t 10 --n 100
+#   julia --project=. scripts/multi_freq_cooling.jl --backend TN --N 10 --g 0.3 --t 2 --n 40 --M 4
 
+using ArgParse
 using CoolingTNS
-using Random
+using HDF5
 using Printf
+using Random
+using Statistics
 
-
-"""
-    run_multi_frequency_comparison(; kwargs...) -> (results_single, results_multi)
-
-Run single-Δ vs multi-Δ cooling for the interacting niIsing model and print a
-summary comparing energies and finite-window late-time averages.
-
-Notes:
-- Defaults run a fast `EDBackend()` demo (N=4, steps=50). For TN benchmarks, pass
-  `backend=TNBackend()` and increase `N`/`steps` (expect longer runtimes).
-- For TN runs, the recommended method is `MonteCarloWavefunction + ContinuousEvolution`
-  (MPS + TDVP). This is the default for `TNBackend()`.
-- Multi-frequency cooling may require longer runs (hundreds of steps) to see a
-  clear separation from single-frequency protocols.
-"""
-function run_multi_frequency_comparison(; 
-    backend::CoolingBackend=EDBackend(),
-    N::Int=4,
-    steps::Int=50,
-    coupling::String="XX",
-    g::Float64=0.3,
-    te::Float64=2.0,
-    # Multi-frequency protocol
-    R::Int=5,
-    delta_strategy::Symbol=:uniform,        # :uniform or :spectral
-    delta_max_factor::Float64=6.0,          # only used for :uniform
-    randomize_times::Bool=true,
-    schedule::Symbol=:round_robin,
-    # Simulation parameters
-    Dmax::Int=40,
-    cutoff::Float64=1e-6,
-    tau::Float64=0.1,
-    pe::Float64=0.0,
-    n_trajectories::Int=1,
-    # Initial state
-    init_type::String="product",
-    theta::Float64=0.0,
-    # Analysis
-    window_size::Int=10,
-)
-    ham_params = NiIsingParameters(N, 1.0, -1.05, 0.5)
-
-    sim_params = create_sim_params(
-        backend;
-        evolution_method=ContinuousEvolution(),
-        Dmax=Dmax,
-        cutoff=cutoff,
-        tau=tau,
-        pe=pe,
-        n_trajectories=n_trajectories,
-    )
-
-    # ------------------------------------------------------------------
-    # Baseline: single-frequency cooling (Δ = gap)
-    # ------------------------------------------------------------------
-
-    single_params = BasicCouplingParameters(coupling, g, steps, te, nothing)
-    problem_single = setup_problem(backend, ham_params, single_params, sim_params)
-    state_single = setup_initial_state(problem_single, sim_params, init_type, theta)
-    results_single = run_cooling(problem_single, state_single, single_params, sim_params, ham_params)
-
-    gap = problem_single.extra.coupling_params.delta
-    gap === nothing && error("Single-frequency setup did not populate delta (gap).")
-
-    # ------------------------------------------------------------------
-    # Multi-frequency cooling
-    # ------------------------------------------------------------------
-
-    delta_values = if delta_strategy == :uniform
-        uniform_delta_grid(gap, delta_max_factor * gap, R)
-    elseif delta_strategy == :spectral
-        spectral_delta_values(ham_params, backend; R=R)
-    else
-        error("Unknown delta_strategy=$delta_strategy (use :uniform or :spectral)")
+function parse_arguments(args)
+    settings = ArgParseSettings(description="Multi-frequency cooling of the transverse-field Ising chain")
+    @add_arg_table! settings begin
+        "--backend"
+            help = "ED (density matrix) or TN (MPS trajectories)"
+            default = "ED"
+        "--N"
+            help = "system size"
+            arg_type = Int
+            default = 4
+        "--J"
+            arg_type = Float64
+            default = 1.0
+        "--h"
+            arg_type = Float64
+            default = -2.0
+        "--coupling"
+            help = "ZZ or YY exchanges single quasiparticles; XX conserves P_x and only moves pairs"
+            default = "ZZ"
+        "--g"
+            help = "system-bath coupling"
+            arg_type = Float64
+            default = 0.1
+        "--t"
+            help = "mean cycle time; each cycle draws t_m uniformly from [0, 2t]"
+            arg_type = Float64
+            default = 10.0
+        "--R"
+            help = "number of detunings (default: min(N, 8))"
+            arg_type = Int
+        "--n"
+            help = "number of cycles"
+            arg_type = Int
+            default = 100
+        "--M"
+            help = "number of independent runs, each with its own random detunings and times"
+            arg_type = Int
+            default = 1
+        "--init"
+            help = "initial state: product, theta or ground"
+            default = "product"
+        "--tau"
+            help = "Trotter step (TN)"
+            arg_type = Float64
+            default = 0.1
+        "--Dmax"
+            help = "bond-dimension cap (TN)"
+            arg_type = Int
+            default = 48
+        "--cutoff"
+            arg_type = Float64
+            default = 1e-8
+        "--seed"
+            help = "run m uses seed + m"
+            arg_type = Int
+            default = 1
     end
-
-    mf_params = MultiFrequencyCouplingParameters(
-        coupling,
-        g,
-        steps,
-        te,
-        delta_values;
-        randomize_times=randomize_times,
-        schedule=schedule,
-    )
-
-    problem_mf = setup_problem(backend, ham_params, mf_params, sim_params)
-    state_mf = setup_initial_state(problem_mf, sim_params, init_type, theta)
-    results_mf = run_cooling(problem_mf, state_mf, mf_params, sim_params, ham_params)
-
-    # ------------------------------------------------------------------
-    # Report
-    # ------------------------------------------------------------------
-
-    E_single = results_single[RESULT_ENERGY]
-    E_multi = results_mf[RESULT_ENERGY]
-
-    E0 = problem_single.e₀
-
-    E_single_tail = mean_last_window(E_single, window_size)
-    E_multi_tail = mean_last_window(E_multi, window_size)
-
-    @printf("\n--- Multi-frequency comparison ---\n")
-    @printf("backend        = %s\n", string(typeof(backend)))
-    @printf("N              = %d\n", N)
-    @printf("steps          = %d\n", steps)
-    @printf("coupling       = %s\n", coupling)
-    @printf("g              = %.3f\n", g)
-    @printf("te (mean)      = %.3f\n", te)
-    @printf("gap Δ          = %.6f\n", gap)
-    @printf("\n")
-
-    @printf("E0/N                         = %.8f\n", E0 / N)
-    @printf("single-Δ final E/N           = %.8f\n", E_single[end] / N)
-    @printf("single-Δ tail-mean(last %d)/N = %.8f\n", window_size, E_single_tail / N)
-    @printf("\n")
-
-    @printf("multi-Δ R                    = %d\n", R)
-    @printf("multi-Δ strategy             = %s\n", string(delta_strategy))
-    @printf("multi-Δ schedule             = %s\n", string(schedule))
-    @printf("multi-Δ randomize_times      = %s\n", string(randomize_times))
-    @printf("multi-Δ Δ-range              = [%.6f, %.6f]\n", minimum(delta_values), maximum(delta_values))
-    @printf("multi-Δ final E/N            = %.8f\n", E_multi[end] / N)
-    @printf("multi-Δ tail-mean(last %d)/N = %.8f\n", window_size, E_multi_tail / N)
-
-    return results_single, results_mf
+    return parse_args(args, settings; as_symbols=true)
 end
 
-
-if abspath(PROGRAM_FILE) == @__FILE__
-    Random.seed!(1)
-    run_multi_frequency_comparison()
+"""Detunings `Δ_r = ε_{k_r}` on `R` evenly spaced modes of the open chain."""
+function mode_detunings(J, h, N, R)
+    1 <= R <= N || throw(ArgumentError("R must lie in 1:N, got R=$R for N=$N"))
+    modes = obc_mode_energies_Jh(J, h, N)  # ascending
+    return modes[[round(Int, r * (N + 1) / (R + 1)) for r in 1:R]]
 end
+
+simulation_parameters(::EDBackend, _) =
+    create_sim_params(EDBackend(); sim_method=DensityMatrix(), evolution_method=ContinuousEvolution())
+simulation_parameters(::TNBackend, a) =
+    create_sim_params(TNBackend(); sim_method=MonteCarloWavefunction(), evolution_method=TrotterEvolution(),
+                      Dmax=a[:Dmax], cutoff=a[:cutoff], tau=a[:tau])
+
+max_bond_dimension(state::QuantumState{TNBackend}) = CoolingTNS.maxlinkdim(state.state)
+max_bond_dimension(::QuantumState{EDBackend}) = 0
+
+function cool(a)
+    backend = CoolingTNS.get_backend(a[:backend])
+    R = something(a[:R], min(a[:N], 8))
+    ham = IsingParameters(a[:N], a[:J], a[:h])
+    sim = simulation_parameters(backend, a)
+    protocol = MultiFrequencyCouplingParameters(
+        a[:coupling], a[:g], a[:n], a[:t], mode_detunings(a[:J], a[:h], a[:N], R);
+        schedule=:random, randomize_times=true)
+    problem = setup_problem(backend, ham, protocol, sim)
+
+    e = zeros(a[:n] + 1, a[:M])          # relative energy, cycle × run
+    D = zeros(Int, a[:n] + 1, a[:M])     # MPS bond dimension after the bath reset
+    for m in 1:a[:M]
+        Random.seed!(a[:seed] + m)
+        state = setup_initial_state(problem, sim, a[:init], 0.0)
+        function record(info)
+            # Each t_m is new, so a cached ED U(t_m) is never reused and only holds memory.
+            info.stage === :evolved && clear_ed_evolution_op_cache!()
+            info.stage in (:initial, :updated) && (D[info.step, m] = max_bond_dimension(info.state))
+        end
+        result = run_cooling_multi_freq(problem, state, protocol, sim, ham; step_observer=record)
+        e[:, m] = relative_energy.(result[RESULT_ENERGY], problem.e₀)
+    end
+    return (; e, D, E_GS=problem.e₀, detunings=protocol.delta_values)
+end
+
+function save(a, r)
+    mkpath("Results")
+    path = joinpath("Results", string("tfim_", join(("$k$(a[k])" for k in
+        (:backend, :N, :J, :h, :coupling, :g, :t, :n, :M, :init, :Dmax, :tau, :cutoff, :seed)), "_"),
+        "_R", length(r.detunings), ".h5"))
+    h5open(path, "w") do file
+        file["e"], file["D"], file["E_GS"], file["detunings"] = r.e, r.D, r.E_GS, r.detunings
+        for (key, value) in a
+            value === nothing || (attributes(file)[string(key)] = value)
+        end
+        attributes(file)["commit"] = readchomp(`git -C $(@__DIR__) describe --always --dirty`)
+    end
+    return path
+end
+
+function main(args)
+    a = parse_arguments(args)
+    r = cool(a)
+    M = a[:M]
+    @printf("\nE_GS/N = %.6f, detunings = %s\n", r.E_GS / a[:N], round.(r.detunings, digits=3))
+    @printf("%6s %10s %10s %6s\n", "cycle", "e", "stderr", "max D")
+    for n in unique([0:max(1, a[:n] ÷ 10):a[:n]; a[:n]])
+        row = r.e[n + 1, :]
+        @printf("%6d %10.4f %10.4f %6d\n", n, mean(row), M > 1 ? std(row) / sqrt(M) : NaN, maximum(r.D[n + 1, :]))
+    end
+    println("saved ", save(a, r))
+    return r
+end
+
+abspath(PROGRAM_FILE) == @__FILE__() && main(ARGS)

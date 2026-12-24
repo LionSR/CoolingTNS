@@ -6,6 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 CoolingTNS is a Julia-based quantum physics simulation framework for studying cooling protocols in spin systems using tensor network methods and exact diagonalization. It implements various algorithms to simulate the dynamics of quantum systems coupled to thermal baths.
 
+The target protocol is multi-frequency cooling with random detunings and random
+times. Read `docs/multi_frequency_cooling.md` before choosing `g`, the cycle time `t`
+(`--te`) or a schedule. In docs, notes, plots and new code use the notation of
+arXiv:2503.24330, listed there.
+
 ## User's Code Style Preferences
 
 ### Architectural Philosophy
@@ -63,10 +68,6 @@ julia Cooling.jl --N 6 --problem Ising --backend ED --bc periodic --sim_method d
 
 # With precompiled sysimage (faster startup)
 julia --sysimage /u/siruilu/.julia/sysimages/sys_itensors.so Cooling.jl [args]
-
-# Hyperparameter optimization (DEPRECATED - needs refactoring)
-# Only `--search_method Random` is implemented; other values fall back with a warning.
-julia optCooling.jl --search_method Random --num_trials 20 --N 10 --problem niIsing
 ```
 
 ### Current Parameters
@@ -109,57 +110,6 @@ gtimeout 60 julia --startup-file=no -t 1 Cooling.jl --N 4 --problem niIsing --ba
 
 # Run quick test on Linux
 timeout 60 julia --startup-file=no -t 1 Cooling.jl --N 4 --problem niIsing --backend TN --sim_method monte_carlo --evolution_method continuous --coupling XX --g 0.1 --te 0.5 --steps 5 --Dmax 10
-```
-
-### HPC Cluster Submission
-
-In this repository the scripts live in `clusters/`, but they run flat: the
-uploader rsyncs them into the cluster's project root, so on the cluster
-`SubmitCooling.sh`, `config.sh`, `JobCooling.sh`, and `Cooling.jl` all sit side
-by side. Both the relative `source config.sh` in the submit script and the
-relative `Cooling.jl` in `JobCooling.sh`'s `srun` line depend on that flat
-layout — submitting from a subdirectory would make `$SLURM_SUBMIT_DIR` wrong and
-the job would not find `Cooling.jl`.
-
-The two sides therefore have *opposite* working-directory requirements, and
-neither is the obvious one:
-
-- **Uploading (local):** run `upload_scripts_to_remote.sh` from **inside
-  `clusters/`**. Its rsync source is `./` — the caller's cwd — and
-  `--exclude="*"` stops it descending into subdirectories
-  (`clusters/upload_scripts_to_remote.sh:5`). Invoking it from the repository
-  root as `bash clusters/upload_scripts_to_remote.sh` matches no files at all
-  (there are no `.sh` files at the root) and silently uploads nothing, leaving
-  the remote copies stale.
-- **Submitting (cluster):** run from the **project root**, where the uploaded
-  scripts landed.
-
-`SubmitCooling.sh` is a driver: it loops over parameters and calls
-`sbatch --array=... JobCooling.sh` itself (`clusters/SubmitCooling.sh:25`), so it
-is run directly on the login node rather than submitted.
-
-⚠️ **The cluster scripts are stale and will not run as-is.** They predate two
-refactors and have not been updated:
-
-1. `clusters/JobCooling.sh` (lines 30 and 36) passes `--method=$METHOD`, but
-   `src/argparse.jl` has no `--method`; it takes the typed triple `--backend`,
-   `--sim_method`, `--evolution_method`. ArgParse rejects the job before the
-   simulation starts.
-2. `METHOD` still carries the retired names (`config.sh` defaults it to `MPS`;
-   `SubmitCooling.sh` branches on `MPO` / `TrotterMPS`), and `config.sh:19`
-   builds `Sim${METHOD}Dmax...` filenames — the `SimMPS`/`SimMPO`/`SimTrotterMPS`
-   convention that the File Naming Convention section below says was replaced by
-   `SimTN` / `SimED`.
-
-Fixing this means deciding how the old `METHOD` values map onto the typed triple,
-which is a product decision — do not treat the snippet below as a working recipe
-until `clusters/` is updated.
-
-```bash
-# On the cluster, from the project root (see clusters/upload_scripts_to_remote.sh)
-# — currently broken, see the two points above.
-bash SubmitCooling.sh
-bash SubmitOptCooling.sh   # optimization driver (DEPRECATED - needs refactoring)
 ```
 
 ## High-Level Architecture
@@ -242,8 +192,7 @@ groupings below follow it.
 
 **Plotting** (outside `src/`, loaded on demand):
 - `scripts/plotting/plotting.jl`: Visualization. It is *not* part of the
-  `CoolingTNS` module — `Cooling.jl`, `optCooling.jl`, `plotCooling.jl`, and
-  `plotOptCooling.jl` `include` it at run time when plotting is requested.
+  `CoolingTNS` module; `Cooling.jl` includes it at run time.
 
 ### Physical Models
 
@@ -269,7 +218,6 @@ The framework uses alternating qubit layout: [s₁, b₁, s₂, b₂, ..., sₙ,
 3. The ED backend is the reference that validates tensor network results:
    `test/test_correctness.jl` and `test/test_ed_tn_density_channel.jl` are the
    TN-vs-ED cross-validators
-4. Plotting scripts (`plotCooling.jl`, `plotOptCooling.jl`) generate publication-quality figures
 
 ### File Naming Convention
 
@@ -337,6 +285,9 @@ julia -e 'using PackageName; @doc function_name'
 
 ## Testing
 
+Test physics and behaviour. Do not add tests that check the wording of notes,
+docs, comments or `.gitignore`.
+
 ```bash
 # Run all tests
 julia --project=. test/runtests.jl
@@ -392,7 +343,7 @@ struct EDBackend <: CoolingBackend end
 
 ## Known Issues and TODOs
 
-- **Monte Carlo trajectories**: Cooling is stochastic; energy need not decrease trajectory-by-trajectory (TN and ED). Validate using ensemble averages (see `scripts/diagnostics/physics_investigation_report.jl`).
+- **Monte Carlo trajectories**: Cooling is stochastic; energy need not decrease trajectory-by-trajectory (TN and ED). Validate using ensemble averages.
 - **TN density_matrix + continuous is unsupported**: `evolve_cooling_step` for
   `CoolingProblem{TNBackend}` with
   `UnifiedSimulationParameters{DensityMatrix,ContinuousEvolution}` raises an
@@ -421,7 +372,6 @@ struct EDBackend <: CoolingBackend end
 - **Unified File Structure**: Eliminated all duplicate `*_ed.jl` files - everything now in single unified files
 - **Clean ED Backend**: Complex matrix support for proper quantum mechanics
 - **Type-Based Routing**: All method selection uses types, no string comparisons
-- **Optimization Driver**: `optCooling.jl` uses the typed backend and simulation-parameter interface; `MPS` and `MPO` are accepted only as backward-compatible input aliases before typed dispatch.
 
 **Backend Implementations:**
 - **TNBackend**: Full tensor network support with ITensors.jl
@@ -477,11 +427,12 @@ struct EDBackend <: CoolingBackend end
 - Enable periodic/antiperiodic BC for k-space measurements
 - Use cached evolution operators for better performance
 
-**Jordan-Wigner Convention:**
-- |↑⟩ = vacuum (no fermion), |↓⟩ = occupied (one fermion)
-- a = (X - Y_real)/2 = σ^+ (annihilation)
-- a† = (X + Y_real)/2 = σ^- (creation)
-- Real Pauli Y matrix: Y_real = [0 -1; 1 0]
+**Jordan-Wigner Convention** (`Notes/NotesED/MapToSpin.tex`, implemented in
+`src/ed_backend_complex_jw.jl` and `src/mode_analysis.jl`):
+- σ_z = 2a†a - 1: spin up is occupied, spin down is the vacuum
+- a = -S·σ⁻ with S the Jordan-Wigner string, using the complex Pauli Y
+- The code Hamiltonian JΣZZ + hΣX is a rotated form of the notes Hamiltonian,
+  so the conserved parity is P_x, and g_F = -g_I P_x selects the momentum grid
 
 **Architecture Maintenance:**
 - Keep unified dispatch pattern - no new duplicate files

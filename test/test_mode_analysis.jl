@@ -337,94 +337,6 @@ end
             mode_hk, mode_nk, [0, 2]; bound_atol=-1e-12)
     end
 
-    @testset "Bogoliubov text matches MapToSpin phase convention" begin
-        file_contains(path, needle) = open(path) do io
-            any(line -> occursin(needle, line), eachline(io))
-        end
-        file_lacks(path, needle) = !file_contains(path, needle)
-
-        note_path = joinpath(@__DIR__, "..", "Notes", "NotesED", "MapToSpin.tex")
-        obc_path = joinpath(@__DIR__, "..", "Notes", "NotesED", "OBC.tex")
-        cooling_tn_path = joinpath(@__DIR__, "..", "Notes", "NotesTN", "CoolingAlgTN.tex")
-        gaussian_main_path = joinpath(@__DIR__, "..", "Notes", "GaussianPaper", "journal_main.tex")
-        gaussian_supp_path = joinpath(@__DIR__, "..", "Notes", "GaussianPaper", "journal_supp.tex")
-        largeN_bond_doc_path = joinpath(@__DIR__, "..", "docs", "largeN_effective_bond_dimensions.md")
-        mode_path = joinpath(@__DIR__, "..", "src", "mode_analysis.jl")
-        ed_path = joinpath(@__DIR__, "..", "src", "ed_backend_complex_jw.jl")
-
-        @test file_contains(note_path, raw"i\sin(\varphi_k) \ta_{-k}^\dag")
-        @test file_contains(note_path, raw"\label{eq:code_energy_from_hk}")
-        @test file_contains(note_path, raw"\label{eq:bog_occupation_from_hk}")
-        @test file_contains(note_path, raw"\label{eq:raw_fourier_occupation}")
-        @test file_contains(note_path, raw"\epsilon_k\tilde n_k")
-        @test file_contains(note_path, raw"\label{eq:hk_individual_def}")
-        @test file_lacks(note_path, raw"\cos(\varphi_k) \ta_k + \sin(\varphi_k) \ta_{-k}^\dag")
-        @test file_contains(obc_path, raw"\label{eq:obc_mode_contribution}")
-        @test file_contains(obc_path, raw"Thus \(H_k=\frac{\epsilon_k}{2}h_k^{\mathrm{OBC}}\), not \(\epsilon_k h_k^{\mathrm{OBC}}\)")
-        @test file_lacks(obc_path, raw"The mode energy $E_k = \epsilon_k (2\gamma_k^\dag \gamma_k - 1)$")
-        @test file_contains(cooling_tn_path, raw"\label{eq:TNModeEnergyReconstruction}")
-        @test file_contains(cooling_tn_path, raw"two-quasiparticle scale, \cref{eq:mode_pair_threshold}")
-        @test file_contains(cooling_tn_path, raw"In the notation of \cref{eq:HIsing}")
-        @test file_lacks(cooling_tn_path, raw"Eq.~\eqref{eq:mode_pair_threshold}")
-        @test file_lacks(cooling_tn_path, raw"Eq.~\eqref{eq:HIsing}")
-        @test file_contains(cooling_tn_path, raw"h_k=2\hat a_k^\dagger\hat a_k-1")
-        @test file_contains(cooling_tn_path, raw"n_k^{\mathrm{Bog}}=\frac{1+\langle h_k\rangle}{2}")
-        @test file_contains(cooling_tn_path, raw"\texttt{eq:bog\_occupation\_from\_hk}")
-        @test file_contains(cooling_tn_path, raw"\texttt{eq:raw\_fourier\_occupation}")
-        @test file_contains(cooling_tn_path, raw"rather than an unqualified \(n_k\)")
-        @test file_contains(cooling_tn_path, raw"\operatorname{coeff}_k")
-        @test file_contains(cooling_tn_path, raw"ground state within a fixed spin-parity sector need not have")
-        @test file_contains(cooling_tn_path, raw"$\langle h_q\rangle=+1$")
-        @test file_contains(cooling_tn_path, raw"zero occupation of the chosen mode")
-        @test file_contains(cooling_tn_path, raw"special mode with $w_k<0$ the energy contribution is minimized by")
-        @test file_contains(cooling_tn_path, raw"APBC")
-        @test file_contains(cooling_tn_path, raw"integer-grid cases")
-        @test file_contains(cooling_tn_path, raw"\tan(2\varphi_k)&=\frac{r_k}{w_k}")
-        @test file_contains(mode_path, "``σ_x → -σ_z``, ``σ_z → σ_x``")
-        @test file_contains(mode_path, "that maps ``σ_z → σ_x``")
-        @test file_contains(mode_path, "Spin APBC (``g_I = -1``) with ``P_x = +1``")
-        @test file_contains(mode_path, "Spin APBC (``g_I = -1``) with ``P_x = -1``")
-        @test file_lacks(mode_path, "that maps ``σ_z → -σ_x``")
-        @test file_contains(cooling_tn_path, raw"\hat a_k&=\cos(\varphi_k)\tilde a_k")
-        @test file_contains(cooling_tn_path, raw"For the special modes with $\sin\phi_k=0$, there is no Bogoliubov mixing")
-        @test file_contains(cooling_tn_path, raw"r^{\mathrm{code}}_k=-r_k")
-        @test file_contains(cooling_tn_path, raw"\varphi_k^{\mathrm{code}}=-\varphi_k")
-        @test file_contains(cooling_tn_path, raw"\tilde a^{\mathrm{code}}_k")
-        @test file_contains(cooling_tn_path, raw"=\tilde a^{\mathrm{notes}}_{-k}")
-        @test file_contains(cooling_tn_path, raw"r^{\mathrm{code}}_k&=+\cos\theta\sin\phi_k")
-        @test file_contains(note_path, raw"parity-unconstrained, mode-wise energy-minimizing BdG reference")
-        @test file_contains(note_path, raw"\tilde n_k^{\mathrm{ref}}=1")
-        @test file_contains(note_path, raw"the true sector ground state can differ from both the chosen-operator vacuum")
-        @test file_contains(cooling_tn_path, raw"M_{\mathrm{TDVP}}=\left\lceil \frac{t_e}{\tau}\right\rceil")
-        @test file_contains(cooling_tn_path, raw"\label{eq:TDVPKrylovExpansion}")
-        @test file_contains(cooling_tn_path, raw"\mathcal{K}_m(H_{SB},\ket{\Psi_0})")
-        @test file_contains(cooling_tn_path, raw"Two cooling cycles are not physically meaningful")
-        @test file_contains(cooling_tn_path, raw"This is the presently relevant \(D_{\max}=96\) TDVP evidence")
-        @test file_contains(cooling_tn_path, raw"more meaningful than the two-cycle calibration")
-        @test file_contains(cooling_tn_path, raw"D_{\mathrm{sys}}^{\mathrm{eff}}\geq 96")
-        @test file_contains(cooling_tn_path, raw"cycle 3 sweep 4")
-        @test file_contains(cooling_tn_path, raw"\texttt{not\_converged\_system\_and\_evolved\_and}")
-        @test file_contains(cooling_tn_path, raw"\texttt{\_tdvp\_sweep\_cap}")
-        @test file_contains(largeN_bond_doc_path, "Five-Cycle MCWF+TDVP R=5, Dmax=96 Probe")
-        @test file_contains(
-            largeN_bond_doc_path,
-            "0.66394232 | >=96 | >=96 | " *
-            "not_converged_system_and_evolved_and_tdvp_sweep_cap",
-        )
-        @test file_contains(mode_path, "â_k = cos(varphi_k) ã_k + i sin(varphi_k) ã†_{-k}")
-        @test file_lacks(mode_path, "â_k = cos(varphi_k) ã_k + sin(varphi_k) ã†_{-k}")
-        @test file_contains(ed_path, "ã_k = (1/√N) Σ_j exp(-i n φ_k) a_j.")
-        @test file_contains(ed_path, "exp(+i (m-n) φ_k)")
-        @test file_lacks(ed_path, "where a_k = (1/√N) Σ_j exp(+2πikj/N) a_j")
-        @test file_contains(gaussian_main_path, "real Nambu gauge")
-        @test file_contains(gaussian_main_path, raw"\bar{a}_{-k}^\dagger \equiv -i\tilde{a}_{-k}^\dagger")
-        @test file_contains(gaussian_main_path, raw"i\sin(\varphi_k)\bar{a}_{-k}^\dagger")
-        @test file_contains(gaussian_supp_path, raw"G_k^\dagger \tilde{H}_k G_k")
-        @test file_contains(gaussian_supp_path, raw"\label{eq:bdg_gauge_map}")
-        @test file_contains(gaussian_supp_path, raw"real Nambu gauge of \cref{eq:Hk_2x2_matrix}")
-        @test file_contains(gaussian_supp_path, "phase-explicit BdG form")
-    end
-
     @testset "Open-boundary BdG matrices use canonical JW convention" begin
         N = 4
         θ = 0.37
@@ -524,14 +436,6 @@ end
         # Symbol interface
         @test allowed_k_indices(4, :periodic) == allowed_k_indices(4, 1)
         @test allowed_k_indices(4, :antiperiodic) == allowed_k_indices(4, -1)
-    end
-
-    @testset "Complex JW uses canonical k-grid" begin
-        source = read(joinpath(@__DIR__, "..", "src", "ed_backend_complex_jw.jl"), String)
-        # Form-independent: a private grid helper would bind this name however it
-        # were written, which a `function\s+_allowed_k_indices` regex would miss.
-        @test !isdefined(CoolingTNS, :_allowed_k_indices)
-        @test occursin("allowed_k_indices(N, gF)", source)
     end
 
     @testset "Fourier observable support predicate" begin

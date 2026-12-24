@@ -78,58 +78,6 @@ function create_sim_params_from_args(parsed_args)
     )
 end
 
-const LegacyOptimizationAliasArgs =
-    NamedTuple{(:backend, :sim_method, :evolution_method), Tuple{String, String, String}}
-
-const LEGACY_OPTIMIZATION_METHOD_ALIASES = Dict{String, LegacyOptimizationAliasArgs}(
-    "mps" => (backend="TN", sim_method="monte_carlo", evolution_method="continuous"),
-    "mpo" => (backend="TN", sim_method="density_matrix", evolution_method="trotter"),
-)
-
-"""
-    legacy_optimization_method_args(method)
-
-Return canonical argument fields for an old optimization `method` token. The
-legacy `mps` and `mpo` aliases return `(backend, sim_method, evolution_method)`;
-ordinary backend tokens return the one-field named tuple `(backend=...,)` and
-leave explicit simulation and evolution fields to the usual canonicalization path.
-"""
-function legacy_optimization_method_args(method)
-    token = canonical_method_token(method)
-    haskey(LEGACY_OPTIMIZATION_METHOD_ALIASES, token) &&
-        return LEGACY_OPTIMIZATION_METHOD_ALIASES[token]
-    return (backend=canonical_backend_name(method),)
-end
-
-"""
-    normalize_optimization_args!(parsed_args)
-
-Normalize optimization command-line arguments in place.
-
-The current parser uses the explicit fields `backend`, `sim_method`, and
-`evolution_method`. Older optimization workflows may instead pass a `method`
-field. In that compatibility convention, `MPS` denotes TN Monte Carlo
-wavefunction evolution and `MPO` denotes TN density-matrix Trotter evolution;
-the aliases are canonicalized with the same token rules as the main parser
-before entering typed dispatch. If an `init_state` field is present, it is
-canonicalized to the same token used by the command-line parser.
-"""
-function normalize_optimization_args!(parsed_args)
-    parsed_args["backend"] = get(parsed_args, "backend", "TN")
-
-    if haskey(parsed_args, "method")
-        legacy_args = legacy_optimization_method_args(parsed_args["method"])
-        parsed_args["backend"] = legacy_args.backend
-        hasproperty(legacy_args, :sim_method) &&
-            (parsed_args["sim_method"] = legacy_args.sim_method)
-        hasproperty(legacy_args, :evolution_method) &&
-            (parsed_args["evolution_method"] = legacy_args.evolution_method)
-    end
-
-    return normalize_initial_state_args!(normalize_method_token_args!(parsed_args))
-end
-
-
 function mean_last_window(list, window_size)
     return mean(list[max(1, end-window_size+1):end])
 end
@@ -177,10 +125,10 @@ function _assert_hdf5_result_keys_available(result)
     return nothing
 end
 
-function save_results(filename, result, e₀, ham_name, parsed_args; is_optimization=false)
+function save_results(filename, result, e₀, ham_name, parsed_args)
     _assert_hdf5_result_keys_available(result)
 
-    directory = is_optimization ? "ResultsOpt" : "Results"
+    directory = "Results"
     mkpath(directory)
     h5open(joinpath(directory, "$(filename).h5"), "w") do file
         write(file, "e₀", e₀)
@@ -199,10 +147,6 @@ function save_results(filename, result, e₀, ham_name, parsed_args; is_optimiza
         end
     end
     println("Data saved to $(filename) with Hamiltonian information and argparse variables")
-end
-
-function create_search_name_part(search_params)
-    return "Search$(search_params["search_method"])trials$(search_params["num_trials"])"
 end
 
 """Filename token for the backend: `TN` or `ED`."""
@@ -292,57 +236,4 @@ function create_filename(ham_params::HamiltonianParameters, coupling_params::Cou
     end
 
     return "Cooling_$(_filename_ham_group(ham_params))_$(coupling_group)_$(_filename_sim_group(sim_params, backend))"
-end
-
-# Backward-compatible overload for plotting workflows that only have `ham_name`
-# (as produced by `hamiltonian_name`) plus an explicit system size N.
-function create_filename(
-    ham_name::AbstractString,
-    N::Union{Int, Vector{Int}},
-    coupling_params::CouplingParameters,
-    sim_params::UnifiedSimulationParameters,
-    backend::CoolingBackend,
-)
-    template = parse_hamiltonian_name(ham_name)
-    actual_N = N isa Vector ? N[1] : N
-    ham_params = HamiltonianParameters(template.model, actual_N, template.params, template.bc)
-    return create_filename(ham_params, coupling_params, sim_params, backend)
-end
-
-# Backward compatibility for legacy plotting scripts that pass Dicts instead of typed parameters.
-function _legacy_filename_backend(method)
-    token = canonical_method_token(method)
-    haskey(LEGACY_OPTIMIZATION_METHOD_ALIASES, token) && return TNBackend()
-    return get_backend(method)
-end
-
-function create_filename(
-    ham_name::AbstractString,
-    N::Union{Int, Vector{Int}},
-    coupling_params::Dict,
-    sim_params::Dict,
-)
-    coupling = BasicCouplingParameters(
-        coupling_params["coupling"],
-        coupling_params["g"],
-        coupling_params["steps"],
-        coupling_params["te"],
-        get(coupling_params, "delta", nothing),
-    )
-
-    backend = _legacy_filename_backend(get(sim_params, "method", "TN"))
-    sim_method = get_sim_method(get(sim_params, "sim_method", "monte_carlo"))
-    evolution_method = get_evolution_method(get(sim_params, "evolution_method", "continuous"))
-
-    sim = UnifiedSimulationParameters(
-        sim_method,
-        evolution_method;
-        Dmax=get(sim_params, "Dmax", 100),
-        cutoff=get(sim_params, "cutoff", 1e-8),
-        tau=get(sim_params, "tau", 0.1),
-        pe=get(sim_params, "peInt", 0) / 1000.0,
-        n_trajectories=get(sim_params, "n_trajectories", 1),
-    )
-
-    return create_filename(ham_name, N, coupling, sim, backend)
 end
