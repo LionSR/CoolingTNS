@@ -1,5 +1,5 @@
 # All tests, or the named files: julia --project=. test/runtests.jl exact fermions
-const FILES = ["exact", "density", "trajectories"]
+const FILES = ["exact", "fermions", "density", "trajectories"]
 for file in (isempty(ARGS) ? FILES : ARGS)
     include("$file.jl")
 end

@@ -19,6 +19,7 @@ include("noise.jl")        # noise channels between the layers
 include("exact.jl")        # exact density matrix
 include("networks.jl")     # trajectories (MPS), purified (MPDO) and full (MPO) density operators
 include("gates.jl")        # Trotter layers and native gates on tensor networks
+include("fermions.jl")     # Majorana covariance and mode energies ϵ_k, E_k, e_k
 include("cooling.jl")      # the cooling loop
 
 export Model, Ising, ProjectorIsing, RydbergChain, Coupling, OperatorTerm, H_S, H_SB, assemble
@@ -28,6 +29,8 @@ export Noise, Noiseless, Depolarizing, PulseErrors, GateErrors, KrausErrors
 export Method, TDVP, Trotter, NativeCircuit, FixedPhases
 export ExactDensity, Trajectory, PurifiedDensity, DensityOperator, Truncation
 export cool!, energy, ground_state_energy, relative_energy, bond_dimension
+export majorana_covariance, mode_energies
+export majorana_hamiltonian
 
 
 end
