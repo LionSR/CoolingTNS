@@ -21,6 +21,7 @@ include("networks.jl")     # trajectories (MPS), purified (MPDO) and full (MPO) 
 include("gates.jl")        # Trotter layers and native gates on tensor networks
 include("fermions.jl")     # Majorana covariance and mode energies ϵ_k, E_k, e_k
 include("cooling.jl")      # the cooling loop
+include("ramp.jl")         # adiabatic preparation, for comparison
 
 export Model, Ising, ProjectorIsing, RydbergChain, Coupling, OperatorTerm, H_S, H_SB, assemble
 export Protocol, draw_cycles, resonant_frequencies, equidistant_frequencies, frequencies_per_linewidth
@@ -28,7 +29,7 @@ export SiteCoupling, exchange
 export Noise, Noiseless, Depolarizing, PulseErrors, GateErrors, KrausErrors
 export Method, TDVP, Trotter, NativeCircuit, FixedPhases
 export ExactDensity, Trajectory, PurifiedDensity, DensityOperator, Truncation
-export cool!, energy, ground_state_energy, relative_energy, bond_dimension
+export cool!, Ramp, ramp!, energy, ground_state_energy, relative_energy, bond_dimension
 export majorana_covariance, mode_energies
 export majorana_hamiltonian
 

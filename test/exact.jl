@@ -39,6 +39,16 @@ end
     end
 end
 
+@testset "Adiabatic ramp" begin
+    m = Ising(3, π / 3)
+    exact(T; noise=Noiseless()) = energy(ramp!(ExactDensity(m; initial=MINUS), m, Ramp(π / 2, T), Trotter(tau=0.2); noise), m)
+    e(T) = relative_energy(exact(T), ground_state_energy(m))
+    @test e(200.0) < e(20.0) / 10 < e(2.0) / 10
+    noise = Depolarizing(0.05)
+    runs = [energy(ramp!(Trajectory(m; initial=MINUS, rng=Xoshiro(k)), m, Ramp(π / 2, 2.0), Trotter(tau=0.2); noise), m) for k in 1:200]
+    @test abs(mean(runs) - exact(2.0; noise)) < 4std(runs) / √200
+end
+
 @testset "Fixed gate phases are the native circuit at a fixed time" begin
     m = ProjectorIsing(3; h=1.0)
     protocol = Protocol(:NN; g=2.0, t=1.4, Δ=[2.0], random_times=false)
