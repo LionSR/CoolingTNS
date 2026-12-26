@@ -1,0 +1,48 @@
+include("common.jl")
+
+@testset "One term list gives the same matrix and MPO" begin
+    for m in (Ising(4; hz=0.3), Ising(4; bc=:antiperiodic), ProjectorIsing(4), RydbergChain(4; Ω=1.0, Δ=0.7, V=2.0))
+        sites = siteinds("S=1/2", 4)
+        H = prod(assemble(H_S(m), sites))
+        @test reshape(Array(H, prime.(sites)..., sites...), 16, 16) ≈ kernel(4, H_S(m))
+    end
+end
+
+@testset "Trotter error is second order" begin
+    m = Ising(3)
+    protocol = Protocol(:ZZ; g=0.4, t=1.0, Δ=[4.0], random_times=false)
+    run(method) = cool!(ExactDensity(m; initial=[1, 0]), m, protocol, method, draw_cycles(Xoshiro(1), protocol, 1)).E[end]
+    error(tau) = abs(run(Trotter(; tau)) - run(TDVP()))
+    @test 3.5 < error(0.1) / error(0.05) < 4.5
+end
+
+@testset "Depolarizing noise solves the master equation" begin
+    m, κ, t, Δ = Ising(2; hz=0.3), 0.1, 0.8, 3.0
+    protocol = Protocol(:ZZ; g=0.4, t, Δ=[Δ], random_times=false)
+    # The generator of ρ̇ = -i[H, ρ] + (κ/2) Σ_j Σ_P (P_j ρ P_j - ρ) on 2 + 2 spins, column-stacked.
+    d = 16
+    H = CoolingTNS.exact_operator(H_SB(m, protocol.V_SB, protocol.g, Δ), 2)
+    𝟙 = Matrix{ComplexF64}(I, d, d)
+    L = -im * (kron(𝟙, H) - kron(transpose(H), 𝟙))
+    for j in 1:4, P in ("X", "Y", "Z")
+        P_j = Matrix(assemble([OperatorTerm(1, j => P)], 4))
+        L += κ / 2 * (kron(conj(P_j), P_j) - I)
+    end
+    start = CoolingTNS.attach_bath!(ExactDensity(m; initial=MINUS), protocol.V_SB).ρ
+    ρ = reshape(exp(L * t) * vec(start), d, d)
+    expected = real(tr(kron(Matrix(I, 4, 4), Matrix(assemble(H_S(m), 2))) * ρ))
+    error(method) = abs(cool!(ExactDensity(m; initial=MINUS), m, protocol, method, [(Δ, t)]; noise=Depolarizing(κ)).E[end] - expected)
+    for Method in (TDVP, Trotter)
+        coarse, fine = error(Method(tau=0.1)), error(Method(tau=0.05))
+        @test fine < 1e-3
+        @test 3.5 < coarse / fine < 4.5
+    end
+end
+
+@testset "Fixed gate phases are the native circuit at a fixed time" begin
+    m = ProjectorIsing(3; h=1.0)
+    protocol = Protocol(:NN; g=2.0, t=1.4, Δ=[2.0], random_times=false)
+    cycles = draw_cycles(Xoshiro(1), protocol, 4)
+    E(method, noise) = cool!(ExactDensity(m), m, protocol, method, cycles; noise).E
+    @test E(FixedPhases(0.7), GateErrors(0.01, 0.01)) ≈ E(NativeCircuit(slices=2), PulseErrors(0.01))
+end
