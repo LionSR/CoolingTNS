@@ -27,6 +27,7 @@ include("fermions.jl")     # Majorana covariance and mode energies ϵ_k, E_k, e_
 include("cooling.jl")      # the cooling loop
 include("ramp.jl")         # adiabatic preparation, for comparison
 include("cooling_map.jl")      # exact map ℰ of a cycle, its steady state and rate
+include("gaussian.jl")     # the same for the Majorana covariance of the free chain
 
 export Model, Ising, ProjectorIsing, RydbergChain, Coupling, OperatorTerm, H_S, H_SB, assemble
 export Protocol, draw_cycles, resonant_frequencies, equidistant_frequencies, frequencies_per_linewidth
@@ -38,7 +39,7 @@ export cool!, Ramp, ramp!, energy, ground_state_energy, relative_energy, bond_di
 export majorana_covariance, mode_energies
 export multi_frequency, single_frequency, step_filtered, gaussian_filtered, band_filtered
 export CoolingMap, steady_state, jump_operator, lindblad
-export majorana_hamiltonian
+export GaussianMap, power, majorana_lindblad, majorana_hamiltonian
 
 
 end

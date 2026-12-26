@@ -109,6 +109,7 @@ end
     m = Ising(3; h=-1.3)
     p = ModulatedProtocol(exchange(m.h; sites=[1, 3]); g=0.8, f=StepFilter(6.0, 3.0), Δ=3.0, t=3.0, t_R=1.5, random_t_R=true)
     ρ = product_density(normalize([1.0, 0.4]), 3)
+    covariance(ρ) = (state = ExactDensity(m); state.ρ = ρ; majorana_covariance(state))
     for method in (Kicked(0.3), Trotter(tau=0.1))
         ℰ = CoolingMap(m, p, method)
         fixed(t_R) = CoolingMap(m, ModulatedProtocol(p.V; p.g, p.f, p.t, p.Δ, t_R), method)(ρ)
@@ -117,5 +118,25 @@ end
         average = sum((exp(-a / p.t_R) - exp(-b / p.t_R)) * fixed((a + b) / 2) for (a, b) in zip(edges, edges[2:end]))
         println("mean over the time alone, ", method, ": ", opnorm(ℰ(ρ) - average))
         @test ℰ(ρ) ≈ average atol = (method isa Kicked ? 1e-5 : 2e-3)
+        @test GaussianMap(m, p, method)(covariance(ρ)) ≈ covariance(ℰ(ρ)) atol = 1e-10
     end
+end
+
+@testset "Majorana covariance of cooling at the ends" begin
+    m = Ising(4; h=-1.4)
+    covariance(ρ) = (state = ExactDensity(m); state.ρ = ρ; majorana_covariance(state))
+    ρ = Matrix{ComplexF64}(I, 16, 16) / 16
+    for coupling in (exchange(m.h; sites=[1, 4]), SiteCoupling("Y"; sites=[1, 4]), SiteCoupling([(1.0, "Z", "Y")], [1, 4]))
+        p = ModulatedProtocol(coupling; g=0.8, f=StepFilter(6.0, 3.0), Δ=3.0, t=3.0)
+        exact = CoolingMap(m, p, Trotter(tau=0.1))
+        gaussian = GaussianMap(m, p, Trotter(tau=0.1))
+        @test power(gaussian, 3)(zeros(8, 8)) ≈ covariance(exact(exact(exact(ρ)))) atol = 1e-10
+    end
+    f = ErfFilter(8.0, 2.0, 0.8, 0.8)
+    (; X, Y) = majorana_lindblad(m, f)
+    Γ, t = zeros(8, 8), 0.7
+    flow = exp(t * [X Y; zeros(8, 8) -X'])
+    Γ_t = flow[1:8, 9:16] * inv(flow[9:16, 9:16])
+    jumps = [jump_operator(m, A, i, f) for A in ("Z", "Y") for i in (1, 4)]
+    @test Γ_t ≈ covariance(lindblad(m, jumps, ρ, t)) atol = 1e-6
 end
