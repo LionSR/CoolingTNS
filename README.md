@@ -8,6 +8,6 @@ using exact diagonalization and tensor networks.
 - Derivations: `Notes/`
 
 ```bash
-julia --project=. scripts/multi_freq_cooling.jl   # small ED demonstration
+julia -p 4 --project=. scripts/run.jl experiments/small.jl   # transverse-field Ising chain, N = 4
 julia --project=. test/runtests.jl                # tests
 ```

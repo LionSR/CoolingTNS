@@ -1,520 +1,125 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Guidance for Claude Code in this repository.
 
-## Project Overview
+CoolingTNS is a Julia package that simulates cooling of spin chains by a bath that is reset in
+every cycle. The target is the multi-frequency protocol with random bath frequencies and random times,
+first on the transverse-field Ising chain and then on interacting chains. Read
+`docs/multi_frequency_cooling.md` before choosing `g`, `t` or the bath frequencies, and use the notation
+of arXiv:2503.24330 (source in `2503.24330/`, table in that document) in code, docs and plots. `n` is
+the number of cycles, never an occupation.
 
-CoolingTNS is a Julia-based quantum physics simulation framework for studying cooling protocols in spin systems using tensor network methods and exact diagonalization. It implements various algorithms to simulate the dynamics of quantum systems coupled to thermal baths.
-
-The target protocol is multi-frequency cooling with random detunings and random
-times. Read `docs/multi_frequency_cooling.md` before choosing `g`, the cycle time `t`
-(`--te`) or a schedule. In docs, notes, plots and new code use the notation of
-arXiv:2503.24330, listed there.
-
-## User's Code Style Preferences
-
-### Architectural Philosophy
-- **Pure Dispatch Architecture**: Everything uses Julia's multiple dispatch. No if-else blocks for method selection.
-- **Graceful Code Organization**: Clean separation of concerns with modular files, each having a single responsibility.
-- **Substance in Dispatch Functions**: No empty wrappers - dispatch functions contain actual implementations.
-- **DRY Principles**: Share common elements gracefully without duplication.
-- **Type-Based Method Selection**: Let Julia's type system handle all method routing at compile time.
-
-### Dispatch Guidelines
-- **No Conditionals**: Replace all if-else logic with type-based dispatch
-- **Backend Dispatch**: Use TNBackend/EDBackend types rather than string comparisons
-- **Triple/Quadruple Dispatch**: HamiltonianModel × SimulationMethod × EvolutionMethod × Backend
-- **Unified Interfaces**: Functions like `find_ground_state` dispatch on backend type rather than having separate `find_ground_state_dmrg` and `find_ground_state_ed`
-- **Clean Include Structure**: Modular files that include their dependencies and are included by higher-level dispatchers
-
-### Code Gracefulness Requirements
-- **Minimal Complexity**: Each function does one thing well
-- **Maximum Readability**: Self-documenting code with clear type signatures
-- **Performance-Driven Design**: Use Julia's strengths (type stability, specialization)
-- **Comprehensive Type Coverage**: Every combination of types should have a method
-- **Predictable Interfaces**: Consistent argument order and naming across dispatch methods
-
-## Common Development Commands
-
-### Running Simulations
+## Commands
 
 ```bash
-
-# Tensor network
-
-## MPS with monte carlo and continuous evolution
-julia Cooling.jl --N 10 --problem Ising --backend TN --sim_method monte_carlo --evolution_method continuous --coupling XX --g 0.1 --te 10.0 --steps 20
-
-## Trotter evolution with MPS
-julia Cooling.jl --N 10 --problem Ising --backend TN --sim_method monte_carlo --evolution_method trotter --tau 0.1 --coupling XX --g 0.2 --te 2.0 --steps 20
-
-## Tensor network with MPO
-julia Cooling.jl --N 10 --problem Ising --backend TN --sim_method density_matrix --evolution_method trotter --tau 0.1 --coupling XX --g 0.2 --te 2.0 --steps 20
-
-
-# Exact diagonalization
-
-## continuous evolution of density matrix
-julia Cooling.jl --N 4 --problem Ising --backend ED --sim_method density_matrix --evolution_method continuous --coupling XX --g 0.1 --te 0.5 --steps 5
-
-## continuous evolution of monte carlo wavefunction
-julia Cooling.jl --N 4 --problem Ising --backend ED --sim_method monte_carlo --evolution_method continuous --coupling XX --g 0.1 --te 0.5 --steps 5
-
-## trotter evolution of density matrix
-julia Cooling.jl --N 4 --problem Ising --backend ED --sim_method density_matrix --evolution_method trotter --tau 0.1 --coupling XX --g 0.1 --te 0.5 --steps 5
-
-## ED with periodic BC and k-space measurements (only for Ising model)
-julia Cooling.jl --N 6 --problem Ising --backend ED --bc periodic --sim_method density_matrix --evolution_method continuous --coupling XX --g 0.3 --te 2.0 --steps 20 --J 1.0 --h 2.0
-
-# With precompiled sysimage (faster startup)
-julia --sysimage /u/siruilu/.julia/sysimages/sys_itensors.so Cooling.jl [args]
+julia --project=. test/runtests.jl                    # all tests
+julia --project=. test/runtests.jl exact              # one file: exact, fermions, density, trajectories, modulated
+julia -p 4 --project=. scripts/run.jl experiments/small.jl       # simulate; skips finished runs
+julia --project=. scripts/run.jl experiments/small.jl list       # parameters and results
+julia --project=. scripts/ed_cooling_scan.jl ising    # steady state of small systems
 ```
 
-### Current Parameters
-- `--N`: Number of spins in the system
-- `--problem`: Problem type (Ising, niIsing, Rydberg)
-- `--backend`: Simulation backend (TN, ED)
-- `--sim_method`: Simulation method (density_matrix, monte_carlo)
-- `--evolution_method`: Evolution method (continuous, trotter)
-- `--coupling`: Coupling type (XX, YY, ZZ, XY, XZ, YZ)
-- `--g`: Coupling strength
-- `--te`: Total evolution time per step
-- `--steps`: Number of cooling iterations
-- `--tau`: Time step for Trotter evolution
-- `--Dmax`: Maximum bond dimension for tensor networks
-- `--init-state`: Initial state type (product, identity, theta, ground).
-  The parsed metadata key remains `init_state`; `--init_state` is accepted as a
-  legacy command-line alias.
-- `--theta`: Dimensionless theta-code parameter for the initial state
-  (-0.5 -> |0>, 0 -> |+>, 0.5 -> |1>)
-- `--n_trajectories`: Number of trajectories for Monte Carlo method
-- `--peInt`: Noise strength (×10⁻³)
-- `--bc`: Boundary conditions (open, periodic, antiperiodic). ED and TN
-  continuous Ising-family MPO construction honor them. TN Trotter currently
-  supports open boundaries only and rejects non-open boundaries. Rydberg
-  dynamics should use open boundaries until a non-open Rydberg convention is
-  specified.
-- `--measure_modes`: Record Bogoliubov mode observables `h_k` and occupations
-  for integrable Ising k-space diagnostics with periodic or antiperiodic
-  boundary conditions.
-- `--J`: Ising coupling strength (default 1.0)
-- `--h`: Transverse field strength (default -2.0). Note the default sits in the
-  paramagnetic phase (|h| > J at J = 1), not at the critical point; scripts that
-  assume h = 1.0 must pass it explicitly.
+`src/precompile.jl` stores compiled code at installation, which takes a minute after every change of
+`src/`. Run `Pkg.precompile()` once, then the five test files in parallel.
 
-### Testing Commands
+`scripts/reproduce.jl` reproduces figures of the papers behind `ModulatedProtocol`, and `scripts/compare_methods.jl` compares the
+protocols at equal noise. `scripts/error_budget.jl` gives the steady state against the
+probability of each kind of error, and `scripts/plotting/plot_report.jl` draws the figures of the report.
 
-```bash
-# Run quick test on macOS (using gtimeout instead of timeout)
-gtimeout 60 julia --startup-file=no -t 1 Cooling.jl --N 4 --problem niIsing --backend TN --sim_method monte_carlo --evolution_method continuous --coupling XX --g 0.1 --te 0.5 --steps 5 --Dmax 10
+The default Hamiltonian has `J = 1`, `h = -2` (paramagnetic phase). Cool the Ising chain with the
+`exchange` coupling (`σ⁺σ⁻ + h.c.`) in new runs, not with ZZ: at equal gate errors it is colder for every protocol. XX conserves `Π X_i` and has
+no unique steady state.
 
-# Run quick test on Linux
-timeout 60 julia --startup-file=no -t 1 Cooling.jl --N 4 --problem niIsing --backend TN --sim_method monte_carlo --evolution_method continuous --coupling XX --g 0.1 --te 0.5 --steps 5 --Dmax 10
-```
+## Structure
 
-## High-Level Architecture
+`cool!(state, model, protocol, method, cycles)` runs every simulation. Its arguments select the
+code by dispatch.
 
-### Dispatch-Based Architecture
-
-The codebase uses a clean multiple dispatch architecture:
-
-1. **Backend Types**: `TNBackend` (Tensor Networks) and `EDBackend` (Exact Diagonalization)
-2. **Simulation Methods**: `DensityMatrix()` and `MonteCarloWavefunction()`
-3. **Evolution Methods**: `ContinuousEvolution()` and `TrotterEvolution()`
-4. **Hamiltonian Models**: `IsingModel()`, `NiIsingModel()`, `RydbergModel()`
-
-### Core Simulation Flow
-
-1. **Parameter Setup** (`setup_common_parameters`): Creates typed parameter structures
-2. **Problem Initialization** (`setup_problem`): Dispatches on backend and parameters
-3. **Initial State** (`setup_initial_state`): Dispatches on backend and state type
-4. **Evolution** (`run_cooling`): Dispatches on all type parameters
-5. **Analysis**: Computes observables with backend-specific implementations
-
-### Module Structure (Unified Dispatch Architecture)
-
-`src/CoolingTNS.jl` holds the authoritative include list and load order; the
-groupings below follow it.
-
-**Core Unified Files**:
-- `src/cooling_evolution.jl`: Main cooling evolution with unified TN+ED dispatch
-- `src/system_hamiltonian.jl`: System Hamiltonian construction (TN+ED unified)
-- `src/system_bath_hamiltonian.jl`: System+bath Hamiltonian construction (TN+ED unified) 
-- `src/ground_state.jl`: Unified ground state computation (TN+ED)
-- `src/initial_state.jl`: Initial state preparation (TN+ED unified)
-- `src/setup.jl`: Problem setup with backend dispatch
-- `src/native_gate_cooling.jl`: Hardware-native Rydberg gate-compiled cooling
-  circuit, unified across ED and TN (structure written once, backend-specific
-  steps reached by dispatch)
-
-**Types and Schema**:
-- `src/parameter_types.jl`: Type definitions for parameters
-- `src/cooling_types.jl`: CoolingProblem and QuantumState types
-- `src/result_keys.jl`: Canonical result-dictionary keys and schema labels
-- `src/multi_frequency_schedules.jl`: Single source of truth for multi-frequency
-  detuning schedule names
-
-**Support Files**:
-- `src/coupling_utils.jl`: Coupling operator parsing
-- `src/interleaved_layout.jl`: Single source of truth for the interleaved
-  system-bath site convention (`s_i` at `2i-1`, `b_i` at `2i`)
-- `src/utils.jl`: General utilities and file I/O
-- `src/utils_mps.jl` / `src/utils_mpo.jl`: TN-specific utilities
-- `src/noise.jl`: Noise models
-- `src/argparse.jl`: Command-line argument parsing
-- `src/state_manipulation.jl`: Dispatched state operations
-- `src/bath_measurements.jl`: Bath measurement functions
-- `src/trotter.jl`: Trotter evolution support
-- `src/evolution.jl`: Evolution utilities
-- `src/setup_system.jl`: System setup utilities
-- `src/multi_frequency.jl`: Multi-frequency (multi-Δ) cooling helpers —
-  detuning selection and low-lying gap computation
-
-**Mode / k-space Analysis**:
-- `src/mode_analysis.jl`: Analytic Ising mode structure — parameter mapping
-  between the notes' θ-form and the code's (J, h), dispersion, and k-grids
-- `src/dispersion.jl`: Compatibility dispersion and k-space helpers used by the
-  plotting scripts, built on `mode_analysis.jl` conventions
-- `src/tn_mode_observables.jl`: MPS/MPO mode observables via split-string
-  correlators
-
-**ED Backend**:
-- `src/ed_backend.jl`: ED backend using complex state vectors and density
-  matrices (`ComplexF64`), built on LinearAlgebra + SparseArrays + KrylovKit
-- `src/ed_backend_complex_jw.jl`: The single source of truth for the complex
-  Jordan-Wigner transform in the `MapToSpin.tex` convention. It is a
-  domain-specific module, not an ED copy of a TN file — no TN counterpart
-  exists or should be created.
-- `src/cooling_evolution_ed_shared.jl`: Shared ED helper routines (bath ground
-  state, combined-state preparation, ED measurement recording) factored out for
-  DRY reuse *within* the ED path. The dispatch entry points that call them live
-  in the unified `cooling_evolution.jl`; this is not a per-backend twin of it.
-
-**Plotting** (outside `src/`, loaded on demand):
-- `scripts/plotting/plotting.jl`: Visualization. It is *not* part of the
-  `CoolingTNS` module; `Cooling.jl` includes it at run time.
-
-### Physical Models
-
-All models are implemented with dispatch on `HamiltonianParameters{Model}`:
-- **Ising**: Transverse field Ising model H = J∑ZZ + h∑X
-- **niIsing**: Non-integrable Ising H = J∑ZZ + hx∑X + hz∑Z
-- **Rydberg**: Rydberg atoms with van der Waals interactions
-
-### System-Bath Layout
-
-The framework uses alternating qubit layout: [s₁, b₁, s₂, b₂, ..., sₙ, bₙ]
-- System qubits at odd indices: 1, 3, 5, ...
-- Bath qubits at even indices: 2, 4, 6, ...
-
-## Development Guidelines
-
-### Data Flow
-
-1. Results are saved as HDF5 files with backend and simulation method in the
-   filename (`SimTNDM`, `SimTNMC`, `SimEDDM`, `SimEDMC` — see File Naming
-   Convention below)
-2. NO method names (MPS/MPO/TrotterMPS) in filenames anymore
-3. The ED backend is the reference that validates tensor network results:
-   `test/test_correctness.jl` and `test/test_ed_tn_density_channel.jl` are the
-   TN-vs-ED cross-validators
-
-### File Naming Convention
-
-Built by `create_filename` in `src/utils.jl` — read it for the authoritative
-rule; do not hand-construct paths from this summary. The name is three
-underscore-joined groups, `Cooling_{ham}_{coupling}_{sim}`, with no underscores
-inside a group.
-
-The sim group starts `Sim{backend}{sim_method}` — backend `TN`/`ED`, sim_method
-`DM`/`MC` — so the four stems are `SimTNDM`, `SimTNMC`, `SimEDDM`, `SimEDMC`.
-Suffixes are then appended **conditionally**, which is what makes exact paths
-hard to guess:
-
-| Suffix | Appended when |
+| File | Content |
 |---|---|
-| `Dmax{D}` | TN backend **and** `Dmax != 100` (the default is omitted) |
-| `tau{τ}` | `evolution_method isa TrotterEvolution` |
-| `pe{n}` | `pe > 0`, as `round(pe * 1000)` |
+| `models.jl` | `Ising`, `ProjectorIsing`, `RydbergChain`, `Coupling`; Hamiltonians as lists of `OperatorTerm`, assembled into a matrix, an MPO or gates |
+| `protocol.jl` | `Protocol(V_SB; g, t, Δ)`, sets of bath frequencies, random cycles |
+| `methods.jl` | `TDVP`, `Trotter`, `NativeCircuit`, `FixedPhases` (native circuit with calibrated gate phases): groups of commuting blocks and the layers of a cycle |
+| `noise.jl` | `Depolarizing(κ)` acts all the time, `PulseErrors(p)` after every pulse, `GateErrors(p_1, p_2)` after every layer of rotations and round of two-spin gates (`p_2 = 1 - F_2`); all are channels between the layers. `KrausErrors(; pulse, round, reset)` takes any one-spin channel and an error of the bath reset (exact calculations only) |
+| `exact.jl` | `ExactDensity` (ED) |
+| `networks.jl` | `Trajectory` (MPS), `PurifiedDensity` (MPDO), `DensityOperator` (MPO) |
+| `gates.jl` | Trotter layers and native gates on tensor networks, on plain arrays |
+| `fermions.jl` | Majorana covariance from one sweep, `mode_energies` (`ϵ_k`, `E_k`, `e_k`) |
+| `cooling.jl` | the cooling loop |
+| `ramp.jl` | `Ramp`, `ramp!`: adiabatic preparation, from the ground state or a cooled state |
+| `filters.jl` | filters `f(s)` of a time-dependent coupling and their Fourier transforms |
+| `modulated.jl` | `ModulatedProtocol`: coupling `g f(s) V`; `Kicked(T)`, a Floquet chain |
+| `published.jl` | the protocols of 2503.24330, Lloyd et al. and Lin Lin et al. as functions of the coupling, its angle and `t` |
+| `cooling_map.jl` | `CoolingMap`, with or without noise, averaged over all that is random, and its `steady_state`; `jump_operator` and `lindblad` |
+| `gaussian.jl` | `GaussianMap`: modulated cooling of the free chain on the covariance, for hundreds of spins |
 
-- The retired `SimMPS` / `SimMPO` / `SimTrotterMPS` names are gone.
-- **Simulation method is still in the name** (`DM`/`MC`).
-- The evolution method has no literal name in the filename, but it is still
-  distinguishable: Trotter runs carry a `tau` suffix and continuous runs do not.
+- A new model needs `H_S`. A new method needs `groups` and `layers`. A new state type
+  needs `prepare_bath!`, `attach_bath!`, `prepare`, `evolve!`, `depolarize!`, `reset_bath!`,
+  `system_operator`, `expectation` and `bond_dimension`.
+- The chain is `[s_1, b_1, s_2, b_2, …]`: system sites `2i-1`, bath sites `2i`. In `ExactDensity`
+  the system spins come first and the bath spins after them.
+- ED works in dimension `2^(2N)`: `N = 5` is comfortable, `N = 6` needs 0.25 GiB per matrix.
+- A `DensityOperator` is truncated in `ρ` itself, with an error of about `√cutoff`. It needs a
+  cutoff near `1e-14`. The other two states are fine with `1e-9`.
+- A new protocol needs `mean_cycles`, `draw_cycles`, `bath` and `circuits`. A new filter needs `envelope` and `transform`.
+- `Protocol` and `ModulatedProtocol` with `f = Constant()` describe the same cycles. The first runs with every method and coupling, also on the
+  Rydberg models. Its fields must stay as they are, because they name the finished runs.
+- `Trotter` and `NativeCircuit` need terms that fit their gates. Long-range models use `TDVP`.
+- ED evolves the groups of `Trotter` and `NativeCircuit` exactly, so it runs the same circuit as
+  the tensor networks and can be compared cycle by cycle for the same `cycles`.
 
-### Adding New Features
+## Performance
 
-1. **New Backend**: Create a new backend type and implement all required dispatch methods
-2. **New Model**: Add model type and implement Hamiltonian construction dispatches
-3. **New Evolution Method**: Add evolution type and implement in appropriate dispatch files
-4. **New Observable**: Add dispatch methods for each backend type
+- Run trajectories in separate processes (`julia -p`), with one BLAS thread each. Threads share one
+  garbage collector: 32 trajectories on 32 threads ran 4.7 times slower than on separate cores.
+- `tau = 0.1` shifts the steady-state `e` by about 1 % at `J = 1`, `h = -2`, and `tau = 0.2` by 16 %
+  (ED, `N = 4`, `g = 0.1`, `t = 5`).
+- Converge `Dmax` before quoting a steady-state `e` or a cooling rate. A small `Dmax` slows the transient, and it
+  also makes the steady state look too cold, because it drops the weak excitations: at `h = -1.05`, `hz = 0.5`,
+  `g = 0.1`, `t = 5`, `N = 8`, `Dmax = 4` gives `e = 0.015(2)` and `Dmax = 8` gives `0.023(2)`. The exact value at
+  `N = 4` is `0.031`.
+- A hot start needs a much larger `Dmax` than the steady state. At `N = 100`, `hz = 0.5`, `Dmax = 16` it freezes near
+  `e = 1.4` to `2.1`, while `N = 8` cools at the same parameters. Compare hot and cold starts before trusting either.
+- Reduce a matrix by QR before an SVD or an eigendecomposition, and check the shape: work on the short side.
+  `truncated_split` does both.
+- Time one cycle and estimate the total before submitting a sweep. Profile when a run is late.
+- For the steady state with the `exchange` coupling use trajectories with `Dmax = 16`, with and without noise. A `DensityOperator` is too cold at small
+  `Dmax`: `N = 20`, `θ = π/3`, `gt = 0.5`, `t = 5`, `κ = 1e-3` gives `e` = 0.074, 0.079, 0.081 for `Dmax` = 32, 64, 128, and trajectories give 0.081(2) to 0.082(2)
+  from `Dmax = 8` on. During the cooling it is the other way round: the density operator has converged at `Dmax = 32`. `scripts/validate_methods.jl` compares both.
+- With ZZ at weak coupling and noise use a `DensityOperator`. There trajectories converge too slowly in `Dmax` and look too cold:
+  `N = 20`, `θ = π/3`, `g = 0.025`, `t = 10`, `κ = g²` gives `e` = 0.23, 0.28, 0.33 for `Dmax` = 16, 32, 64, while the
+  `DensityOperator` gives 0.43, 0.42, 0.43. A `PurifiedDensity` with a small Kraus dimension looks far too cold: `N = 6`, `θ = π/3`, `κ = 0.3 g²`, `e` after 20
+  cycles is 0.14 with 16 Kraus states, 0.33 for the MPO with `Dmax = 64` and 0.34(2) for 200 trajectories.
+- An unreasonable time or value has a cause. Find it before blaming the method.
+- A new kind of simulation belongs in the workload of `src/precompile.jl`.
 
-### Code Quality
+## Experiments
 
-- **Type Stability**: Ensure all functions are type-stable for performance
-- **No Type Piracy**: Only extend functions you own or explicitly import
-- **Consistent Interfaces**: Maintain argument order across dispatch methods
-- **Documentation**: Each dispatch method should have a docstring
-- **Testing**: Add tests for each new dispatch combination
+A sweep is a file in `experiments/` that ends with a list of `Run`s (`scripts/run.jl`), built from the types of
+the package. Do not add command-line options or generate parameter files. The result file is named by a
+checksum of all parameters, so a new field in `Run` or in a type it holds makes finished runs run again.
 
-### Performance Considerations
+## Code style
 
-- ITensors.jl and ITensorMPS.jl for tensor network operations
-- KrylovKit.jl for eigenvalue problems and sparse matrix operations
-- LinearAlgebra.jl and SparseArrays.jl for ED backend matrix operations
-- Complex matrices for quantum states, real sparse matrices for operators
-- Cached evolution operators in ED backend to avoid repeated diagonalization
-- MKL on Linux for optimized BLAS/LAPACK
+- Code reads like the paper it implements. Names in code, options, output columns, plots and docs are
+  the symbols of that paper. Look a symbol up in the source before naming a quantity, and never reuse
+  one of its symbols for something else. Only quantities the paper does not have get a name of their
+  own, in plain words.
+- One symbol has one meaning in this repository. The base is arXiv:2503.24330 (`2503.24330/`). When
+  another paper names the same quantity differently, keep the base symbol and record the translation
+  in the table of `docs/multi_frequency_cooling.md`. What only the other paper has keeps its symbol there.
+- Multiple dispatch selects models, methods and states. No if-else blocks or string comparisons
+  for that purpose, and no empty wrappers.
+- One definition for ED and tensor networks wherever possible. Never add twin files.
+- Small functions, plain names, no compatibility layers for old code.
+- Julia only.
+- Test physics and behaviour: agreement with exact results, limits, convergence. Do not test names,
+  fields, types, or the wording of docs and comments.
+- Trajectories are random. Compare averages, with their standard error, to exact results.
+- Compare numbers with a tolerance and print the difference. Never print a hardcoded conclusion.
 
-### K-Space Measurements
+## LaTeX notes (`Notes/`)
 
-For ED simulations with periodic/antiperiodic boundary conditions:
-- Automatically computes the raw Fourier occupation \(\tilde n_k=\langle\tilde a_k^\dagger \tilde a_k\rangle\) using the notes-aligned Jordan-Wigner transformation
-- Separately records Bogoliubov mode observables \(h_k\), whose energy contributions are \(E_k=(\Lambda/2)\,\mathrm{coeff}_k\langle h_k\rangle\)
-- Do not identify the raw Fourier occupation \(\tilde n_k\) with a Bogoliubov mode energy; `plot_ek_evolution.jl` deliberately refuses Fourier occupations as energies
-- Only enabled for Ising model (integrable system)
-- In the chosen-operator vacuum, Bogoliubov occupations \(n_k^{\mathrm{Bog}}=(h_k+1)/2\) vanish; raw Fourier occupations \(\tilde n_k\) instead follow the Jordan-Wigner convention in `Notes/NotesED/MapToSpin.tex`
-
-### Getting doucmentations from Julia packages:
-Use ITensors.jl or ITensorMPS.jl, you can get the documentation of a function by running:
-```bash
-# Get function documentation from a package
-julia -e 'using PackageName; @doc function_name'
-```
-
-
-## Testing
-
-Test physics and behaviour. Do not add tests that check the wording of notes,
-docs, comments or `.gitignore`.
-
-```bash
-# Run all tests
-julia --project=. test/runtests.jl
-
-# Run specific test file
-julia --project=. test/test_cooling_interface.jl
-```
-
-Test files verify:
-- Consistency across backends
-- Correct dispatch resolution
-- Type stability
-- Edge cases and error handling
-
-## Common Patterns
-
-### Backend-Agnostic Code
-```julia
-# Let dispatch handle backend differences
-function compute_observable(state::QuantumState{B}, obs) where B<:CoolingBackend
-    # Dispatches to appropriate implementation
-    return measure(state, obs, B())
-end
-```
-
-### Adding Dispatch Methods
-```julia
-# System Hamiltonian
-function construct_system_hamiltonian(
-    ham_params::HamiltonianParameters{YourModel}, 
-    backend::TNBackend, 
-    sites
-)
-    # Implementation for your model on TN backend
-end
-
-# Ground State
-function find_ground_state(H_sys, backend::YourBackend, args...)
-    # Implementation for your backend
-end
-```
-
-### Type Hierarchies
-```julia
-abstract type HamiltonianModel end
-struct IsingModel <: HamiltonianModel end
-struct NiIsingModel <: HamiltonianModel end
-
-abstract type CoolingBackend end
-struct TNBackend <: CoolingBackend end
-struct EDBackend <: CoolingBackend end
-```
-
-## Known Issues and TODOs
-
-- **Monte Carlo trajectories**: Cooling is stochastic; energy need not decrease trajectory-by-trajectory (TN and ED). Validate using ensemble averages.
-- **TN density_matrix + continuous is unsupported**: `evolve_cooling_step` for
-  `CoolingProblem{TNBackend}` with
-  `UnifiedSimulationParameters{DensityMatrix,ContinuousEvolution}` raises an
-  error in `src/cooling_evolution.jl` — ITensors' TDVP does not evolve an MPO.
-  This is the one missing TN combination; the other three (MC+continuous,
-  MC+trotter, DM+trotter) have evolution and measurement methods. Use one of
-  those instead.
-- **Precompilation**: Long precompilation times due to ITensors dependencies eating tokens during debugging
-
-## Platform-Specific Notes
-
-### macOS
-- Use `gtimeout` instead of `timeout` for command timeouts
-- Install with: `brew install coreutils`
-
-### Linux
-- Use standard `timeout` command
-- MKL loaded automatically for better performance
-
-## Implementation Status
-
-### ✅ Completed Features
-
-**Architecture Overhaul:**
-- **Pure Dispatch Architecture**: Completely implemented using Julia's multiple dispatch 
-- **Unified File Structure**: Eliminated all duplicate `*_ed.jl` files - everything now in single unified files
-- **Clean ED Backend**: Complex matrix support for proper quantum mechanics
-- **Type-Based Routing**: All method selection uses types, no string comparisons
-
-**Backend Implementations:**
-- **TNBackend**: Full tensor network support with ITensors.jl
-- **EDBackend**: Clean exact diagonalization using LinearAlgebra + SparseArrays + KrylovKit
-- **Unified Interfaces**: Same dispatch signatures work for both backends
-- **Multiple Method Support**: DensityMatrix + MonteCarloWavefunction × ContinuousEvolution + TrotterEvolution
-
-**New Features:**
-- **Boundary Conditions**: Support for periodic and anti-periodic BC in ED backend
-- **K-Space Measurements**: Momentum distribution measurements for PBC/APBC using Jordan-Wigner transformation
-- **Evolution Caching**: Cached evolution operators for ED backend performance
-- **Complex Jordan-Wigner**: Proper complex fermionic operators with real Pauli matrices
-
-**File Organization:**
-- All legacy duplicate files removed (`system_hamiltonian_ed.jl`, `cooling_evolution_ed.jl`, etc.)
-- Single files with unified TN+ED dispatch: `system_hamiltonian.jl`, `cooling_evolution.jl`, `ground_state.jl`, `initial_state.jl`
-- Clean module structure with no external circuit-simulator dependency in the ED backend
-
-### ⚠️ Known Issues
-
-**Physics Problems:**
-- **ED Cooling Rate**: Cooling is very slow with current parameters - may need stronger coupling or longer evolution times
-
-**Performance:**
-- **Precompilation Time**: Long compilation due to ITensors dependencies
-- **ED Scaling**: The binding constraint is memory, and it is far tighter than
-  the "N ≤ 12" this file used to claim. The system-bath layout doubles the qubit
-  count, so ED works in dimension `2^(2N)`, and the hot structures are *dense*:
-  `prepare_combined_state_ed` allocates `zeros(ComplexF64, 2^(2N), 2^(2N))` for
-  the density-matrix path, and `_get_eigendecomp` calls `eigen(Hermitian(Matrix(H)))`
-  on the same dimension for every evolution path (ED "Trotter" also uses the full
-  `exp(-iHt)` in sub-steps). One such matrix costs:
-
-  | N | dim `2^(2N)` | dense ComplexF64 matrix |
-  |---|---|---|
-  | 6 | 4096 | 0.25 GiB |
-  | 7 | 16384 | 4 GiB |
-  | 8 | 65536 | 64 GiB |
-  | 10 | 1048576 | 16 TiB |
-  | 12 | 16777216 | 4 PiB |
-
-  Nothing in the code enforces a ceiling, so an oversized run simply exhausts
-  memory.
-
-### 🔧 Development Guidelines
-
-**For ED Backend Usage:**
-- N ≤ 6 is the comfortable working range (0.25 GiB per dense matrix); N = 7
-  (4 GiB) is the practical limit on a workstation and N = 8 (64 GiB) needs a
-  large-memory node. Do not follow the old "N ≤ 10 / N ≤ 12" guidance — see
-  **ED Scaling** above for the derivation. Use the TN backend beyond this.
-- Density matrix method more reliable than Monte Carlo for ED
-- Enable periodic/antiperiodic BC for k-space measurements
-- Use cached evolution operators for better performance
-
-**Jordan-Wigner Convention** (`Notes/NotesED/MapToSpin.tex`, implemented in
-`src/ed_backend_complex_jw.jl` and `src/mode_analysis.jl`):
-- σ_z = 2a†a - 1: spin up is occupied, spin down is the vacuum
-- a = -S·σ⁻ with S the Jordan-Wigner string, using the complex Pauli Y
-- The code Hamiltonian JΣZZ + hΣX is a rotated form of the notes Hamiltonian,
-  so the conserved parity is P_x, and g_F = -g_I P_x selects the momentum grid
-
-**Architecture Maintenance:**
-- Keep unified dispatch pattern - no new duplicate files
-- All new features use multiple dispatch on backend types
-- Complex matrices for quantum states, real matrices for operators when possible
-- Follow established type hierarchy patterns
-
-
-### Rules about *.tex LaTeX notes
-
-1. **Equation References**: Always use `\ref{eq:label}` or `\cref{eq:label}` instead of hardcoded equation numbers:
-   ```latex
-   % Bad: According to equation (82), the constant term is...
-   % Good: According to Eq.~\ref{eq:transformed_hamiltonian}, the constant term is...
-   % Also good: According to \cref{eq:transformed_hamiltonian}, the constant term is...
-   ```
-
-2. **Citing Specific Results**: When referring to equations from the notes in code comments:
-   ```julia
-   # From the BdG block near Eq. \ref{eq:bdg_block} in MapToSpin.tex,
-   # converted to code units
-   # with θ = atan(h, J)
-   ε_k = 2sqrt(J^2+h^2) * sqrt(1 - sin(2θ) * cos(2π*k/N))
-   
-   # NOT: From equation (260) in the notes
-   ```
-
-3. **Label Conventions**: Use descriptive labels that won't change if equations are reordered:
-   - `\label{eq:spin_hamiltonian}` for the spin Hamiltonian
-   - `\label{eq:JW_transformation}` for Jordan-Wigner transformation
-   - `\label{eq:bdg_block}` for the BdG block
-   - `\label{eq:hk_final}` for the spin-correlator expression of mode observables
-   
-4. **Cross-referencing**: When implementing formulas from the notes, always include the LaTeX label:
-   ```julia
-   # Computing ground state energy from Eq. \ref{eq:gs_energy}
-   # where the APBC sum runs over half-integer k values
-   ```
-
-### Investigation Philosophy
-
-When investigating physics problems:
-
-1. **Start Simple**: Begin with minimal implementations to verify core concepts before adding complexity
-2. **Test Systematically**: When discrepancies arise, test across multiple parameter values (different N, θ, etc.) to identify patterns
-3. **Validate Known Limits**: Check special cases where analytical results are known (e.g., θ=π/2 for pure transverse field)
-4. **Compare Observable by Observable**: Verify each physical quantity separately (e.g., gaps vs absolute energies)
-
-### Debugging Best Practices
-
-1. **No Hardcoded Conclusions**: Never use statements like `println("These match!")`. Instead:
-   ```julia
-   if abs(value1 - value2) < tolerance
-       println("✓ Values match within tolerance")
-   else
-       println("✗ Mismatch: $(abs(value1 - value2))")
-   end
-   ```
-
-2. **Avoid Magic Numbers**: Don't hardcode numerical values from previous runs:
-   ```julia
-   # Bad: println("Discrepancy: 0.369")
-   # Good: println("Discrepancy: $discrepancy")
-   ```
-
-3. **Use Descriptive Variables**: Create meaningful variable names for comparisons:
-   ```julia
-   # Instead of: println("Ratio: $(discrepancy/ε_π)")
-   ratio_to_special_mode = discrepancy/ε_π
-   println("Ratio to π-mode energy: $ratio_to_special_mode")
-   ```
-
-4. **Systematic Output**: Structure output to be machine-readable when scanning parameters:
-   ```julia
-   @printf("%.3f\t%.6f\t%.6f\n", param, result1, result2)
-   ```
-
-### Physics Validation Approach
-
-When comparing analytical and numerical results:
-
-1. **Check Symmetries First**: Verify conserved quantities (e.g., parity sectors)
-2. **Test Gap Structure**: Energy differences are often more robust than absolute energies
-3. **Scan Parameter Space**: Look for patterns across different values of N, θ, coupling strengths
-4. **Identify Special Limits**: Find parameter values where the problem simplifies (e.g., θ=π/2 removes interactions)
+- Refer to equations with `\ref{eq:label}` or `\cref{eq:label}`, never by number, also in code
+  comments.
+- Use descriptive labels such as `\label{eq:JW_transformation}`.
