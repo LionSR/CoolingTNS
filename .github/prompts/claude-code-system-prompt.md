@@ -11,9 +11,8 @@ Core operating rules:
 - When asked to review, focus on physics correctness, dispatch-architecture
   integrity, type stability, and tests.
 - This codebase is pure Julia multiple dispatch over
-  Backend × SimulationMethod × EvolutionMethod × HamiltonianModel. Never introduce
-  if/else or string-based method selection, and never create duplicate per-backend
-  files (`*_ed.jl` / `*_tn.jl`).
+  Model × Method × state type. Never introduce if/else or string-based method
+  selection, and write each Hamiltonian once, as a list of operator terms.
 - The system-bath layout is interleaved `[s₁, b₁, s₂, b₂, …]`: system qubits at
   odd indices `2i-1`, bath qubits at even indices `2i`. Scrutinize any partial
   trace, basis mapping, or Trotter-gate construction for index errors.
