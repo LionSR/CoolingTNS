@@ -11,6 +11,10 @@ function circuits(state, m::Model, (; V_SB, g)::Protocol, method::Method, noise:
         return generators, schedule(noise, method, t_m)
     end
 end
+function circuits(state, m::Model, p::ModulatedProtocol, method::Method, noise::Noise)
+    generators = prepare(state, method, modulated_groups(method, m, p), m.N, bath(p).sites)
+    return cycle -> (generators, schedule(noise, method, p, cycle))
+end
 
 """
     cool!(state, model, protocol, method, cycles; noise=Noiseless(), observe=state -> nothing, every=1)
@@ -20,7 +24,7 @@ in its ground state `|Ω⟩`, evolve with `H_SB` for the time `t_m`, reset the b
 first cycle and after each `every`-th one, and the values of `observe(state)` at the same times. `noise`
 is [`Depolarizing`](@ref)`(κ)`, [`PulseErrors`](@ref)`(p)`, [`GateErrors`](@ref)`(p_1, p_2)` or, for exact states, [`KrausErrors`](@ref).
 """
-function cool!(state, m::Model, protocol::Protocol, method::Method, cycles; noise::Noise=Noiseless(), observe=state -> nothing, every::Int=1)
+function cool!(state, m::Model, protocol::Union{Protocol,ModulatedProtocol}, method::Method, cycles; noise::Noise=Noiseless(), observe=state -> nothing, every::Int=1)
     V_SB = bath(protocol)
     H = system_operator(state, m)
     circuit = circuits(state, m, protocol, method, noise)

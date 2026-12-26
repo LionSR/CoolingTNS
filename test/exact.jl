@@ -16,6 +16,28 @@ end
     @test 3.5 < error(0.1) / error(0.05) < 4.5
 end
 
+@testset "Cooling map" begin
+    m = Ising(3)
+    H = kernel(3, H_S(m))
+    e(ρ) = relative_energy(real(tr(H * ρ)), ground_state_energy(m))
+    protocol(coupling, t; random_times=true) = Protocol(coupling; g=0.5 / t, t, Δ=resonant_frequencies(m, 3), random_times)
+    hot = product_density(MINUS, 3)
+
+    single = Protocol(:ZZ; g=0.4, t=1.3, Δ=[3.0], random_times=false)
+    state = ExactDensity(m; initial=MINUS)
+    cool!(state, m, single, TDVP(), draw_cycles(Xoshiro(1), single, 1))
+    @test CoolingMap(m, single)(hot) ≈ state.ρ
+    averaged = Protocol(:ZZ; g=0.4, t=1.3, Δ=[3.0])
+    midpoints = [2.6 * (k - 0.5) / 400 for k in 1:400]
+    @test CoolingMap(m, averaged)(hot) ≈ mean(CoolingMap(m, Protocol(:ZZ; g=0.4, t, Δ=[3.0], random_times=false))(hot)
+                                                   for t in midpoints) atol = 1e-4
+
+    steady = [e(steady_state(CoolingMap(m, protocol(:ZZ, t))).ρ) for t in (5.0, 10.0, 20.0)]
+    @test steady[1] > steady[2] > steady[3] > 0
+    @test steady[2] < 0.02
+    @test_throws ArgumentError steady_state(CoolingMap(m, protocol(:XX, 10.0)))   # XX conserves Π X_i
+end
+
 @testset "Depolarizing noise solves the master equation" begin
     m, κ, t, Δ = Ising(2; hz=0.3), 0.1, 0.8, 3.0
     protocol = Protocol(:ZZ; g=0.4, t, Δ=[Δ], random_times=false)
