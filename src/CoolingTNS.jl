@@ -9,6 +9,7 @@ using ITensorMPS
 using ITensors
 using KrylovKit: eigsolve, exponentiate
 using LinearAlgebra
+using PrecompileTools: @compile_workload, @setup_workload
 using Random
 using SparseArrays
 using SpecialFunctions: erf
@@ -41,5 +42,6 @@ export multi_frequency, single_frequency, step_filtered, gaussian_filtered, band
 export CoolingMap, steady_state, jump_operator, lindblad
 export GaussianMap, power, majorana_lindblad, majorana_hamiltonian
 
+include("precompile.jl")
 
 end
