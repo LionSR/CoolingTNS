@@ -68,6 +68,19 @@ code by dispatch.
 - ED evolves the groups of `Trotter` and `NativeCircuit` exactly, so it runs the same circuit as
   the tensor networks and can be compared cycle by cycle for the same `cycles`.
 
+## Where things live
+
+Each kind of material has one place. Edit it there, and link to it instead of copying it.
+
+| Material | Place |
+|---|---|
+| Code, tests, experiments, protocol document | this repository, branch `main` |
+| Results of simulations | Dropbox, `Projects - data/202612_CoolingTNS/Results`; `Results` in the working copy is a symbolic link to it and is ignored by git |
+| Note on the tensor-network methods | the Overleaf project `CoolingAlgTN`, not `Notes/` |
+| Unpublished ideas and proposals | the same Dropbox folder as the results, never this repository, which is public |
+
+On a new computer, link the results with `ln -s "<Dropbox>/Projects - data/202612_CoolingTNS/Results" Results`.
+
 ## Performance
 
 - Run trajectories in separate processes (`julia -p`), with one BLAS thread each. Threads share one
