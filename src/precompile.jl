@@ -21,6 +21,8 @@
             end
             steady_state(CoolingMap(m, modulated, method))
         end
+        feedback!(Trajectory(m; truncation), m, modulated, Trotter(), draw_cycles(Xoshiro(2), modulated, 2),
+                  (history, rng) -> only(modulated.Δ))
         ground_state_energy(m)
         ground_state_energy(Ising(13))
     end

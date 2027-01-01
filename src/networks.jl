@@ -133,7 +133,7 @@ end
 # ---------------------------------------------------------------------------- bath reset
 
 """Discard the bath spins and put them back in the ground state of their field."""
-function reset_bath!(state::Trajectory, c::BathCoupling)
+function reset_bath!(state::Trajectory, c::BathCoupling, bits=nothing)
     # Measure in the eigenbasis of the bath field, from right to left with the centre on the bath spin.
     outcomes = [itensor(ComplexF64.(v), state.sites[1]) for v in bath_states(c)]
     for j in length(state.sites):-2:2
@@ -141,6 +141,7 @@ function reset_bath!(state::Trajectory, c::BathCoupling)
         results = [state.chain[j] * dag(replaceinds(v, state.sites[1] => state.sites[j])) for v in outcomes]
         weights = abs2.(norm.(results))
         k = rand(state.rng) * sum(weights) < weights[1] ? 1 : 2
+        isnothing(bits) || (bits[j ÷ 2] = k == 2)
         state.chain[j] = results[k] / √weights[k] * spin_Ω(c, state.sites[j])
     end
     return compress!(state)

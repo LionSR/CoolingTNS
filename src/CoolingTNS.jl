@@ -36,7 +36,7 @@ export ModulatedProtocol, SiteCoupling, exchange, Constant, StepFilter, Gaussian
 export Noise, Noiseless, Depolarizing, PulseErrors, GateErrors, KrausErrors
 export Method, TDVP, Trotter, NativeCircuit, FixedPhases
 export ExactDensity, Trajectory, PurifiedDensity, DensityOperator, Truncation
-export cool!, Ramp, ramp!, energy, ground_state_energy, relative_energy, bond_dimension
+export cool!, feedback!, Ramp, ramp!, energy, ground_state_energy, relative_energy, bond_dimension
 export majorana_covariance, mode_energies
 export multi_frequency, single_frequency, step_filtered, gaussian_filtered, band_filtered
 export CoolingMap, steady_state, jump_operator, lindblad
